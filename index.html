@@ -148,7 +148,7 @@ textarea{resize:vertical;min-height:70px}
       <p class="note">يظهر التاريخ الهجري تلقائيًا حسب تقويم أم القرى. الموعد والموديل وعدد الأشخاص بيانات نموذجية. ضع كل رقم في سطر مستقل. تُحفظ تعديلاتك في هذا المتصفح. استبدل الأرقام النموذجية بأرقامك قبل نشر الإعلان.</p>
       <div class="buttons">
         <button id="download" type="button" disabled>تنزيل الإعلان PNG</button>
-        <button id="reset" type="reset" class="secondary">استعادة القيم الافتراضية</button>
+        <button id="reset" type="button" class="secondary">استعادة القيم الافتراضية</button>
       </div>
       <p id="feedback" role="status"></p>
     </form>
@@ -278,6 +278,14 @@ function drawPerson(x,y) {
   context.fill();
 }
 
+function availabilityLabel(count) {
+  if (count === 0) return "الحجز مكتمل";
+  if (count === 1) return "شخص واحد متبقٍ";
+  if (count === 2) return "شخصان متبقّيان";
+  if (count >= 11) return "شخصًا متبقّيًا";
+  return "أشخاص متبقّون";
+}
+
 function drawAvailability(count) {
   const ink="#17352e";
   box(65,1128,950,135,20,"#ead9af");
@@ -285,7 +293,7 @@ function drawAvailability(count) {
   write(count===null ? "—" : String(count),921.5,1218,{
     size:62,weight:900,color:"#fff4d8",align:"center",ltr:true,max:98
   });
-  write(count===0 ? "الحجز مكتمل" : "الأشخاص المتبقّون",832,1210,{
+  write(availabilityLabel(count),832,1210,{
     size:32,weight:900,color:ink,max:252
   });
   divider(565,1152,565,1240,"#c5ad72",2);
@@ -437,20 +445,37 @@ function draw() {
 }
 
 
-function saveDraft() {
-  try { localStorage.setItem(storageKey,JSON.stringify(Object.fromEntries(new FormData(form)))); }
-  catch { /* Storage may be unavailable for some local-file browsers. */ }
+function saveDraft(message = "تم حفظ آخر التعديلات في هذا المتصفح.") {
+  try {
+    const draft = Object.fromEntries(new FormData(form));
+    localStorage.setItem(storageKey, JSON.stringify(draft));
+  } catch {
+    message = "تعذّر حفظ المسودة في هذا المتصفح.";
+  }
+  if (feedback.textContent !== message) feedback.textContent = message;
 }
 
 try {
-  const draft=JSON.parse(localStorage.getItem(storageKey));
-  for (const field of form.elements) {
-    if (field.name && typeof draft?.[field.name]==="string") field.value=draft[field.name];
+  const draft = JSON.parse(localStorage.getItem(storageKey));
+  if (draft) {
+    for (const field of form.elements) {
+      if (field.name && typeof draft[field.name] === "string") field.value = draft[field.name];
+    }
+    feedback.textContent = "استُعيدت آخر بيانات محفوظة.";
   }
-} catch { /* Use the sample values when storage is unavailable. */ }
+} catch { /* The form retains its default values when a draft cannot be read. */ }
 form.addEventListener("submit",event=>event.preventDefault());
-form.addEventListener("input",()=>{ draw(); if(form.checkValidity()) saveDraft(); });
-form.addEventListener("reset",()=>requestAnimationFrame(()=>{ draw(); saveDraft(); feedback.textContent="تمت استعادة القيم الافتراضية."; }));
+function updateDraft() {
+  saveDraft();
+  draw();
+}
+form.addEventListener("input",updateDraft);
+form.addEventListener("change",updateDraft);
+document.getElementById("reset").addEventListener("click",() => {
+  HTMLFormElement.prototype.reset.call(form);
+  saveDraft("تمت استعادة القيم الافتراضية.");
+  draw();
+});
 download.addEventListener("click",()=>{
   canvas.toBlob(blob=>{
     if(!blob){feedback.textContent="تعذّر إنشاء الصورة.";return;}
